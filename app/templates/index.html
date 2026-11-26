@@ -14,6 +14,16 @@
       <p>按身份与订阅偏好自主检索新闻，生成带来源的每日简报。</p>
     </header>
 
+    <section class="panel quota-bar">
+      <div>
+        <strong>今日额度</strong>
+        <p>免费剩余 <b id="free-left">{{ balance.free_left }}</b> / {{ balance.free_limit }} 条 ・ 次数包余额 <b id="credits">{{ balance.credits }}</b> 次</p>
+      </div>
+      <a class="button-link" href="/pricing">购买次数包</a>
+    </section>
+
+    {% if paid_notice %}<p class="notice ok">支付已返回，稍等几秒刷新即可看到次数。</p>{% endif %}
+
     <section class="panel">
       <h2>订阅设置</h2>
       <form id="settings-form">
@@ -90,11 +100,18 @@
       const response = await fetch('/api/digests/generate', {method: 'POST'});
       if (response.ok) {
         location.reload();
-      } else {
-        const body = await response.json();
-        status.textContent = `生成失败：${body.detail || '未知错误'}`;
-        button.disabled = false;
+        return;
       }
+      const body = await response.json().catch(() => ({}));
+      const detail = body.detail || '未知错误';
+      status.textContent = response.status === 402 ? `${detail} ` : `生成失败：${detail}`;
+      if (response.status === 402) {
+        const link = document.createElement('a');
+        link.href = '/pricing';
+        link.textContent = '去买次数包 →';
+        status.append(link);
+      }
+      button.disabled = false;
     });
   </script>
 </body>

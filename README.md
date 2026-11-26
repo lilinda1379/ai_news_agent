@@ -123,10 +123,43 @@ LLM（tools + tool_choice=auto）
 
 SQLite 建表脚本位于 [`schema.sql`](schema.sql)：
 
-- `settings`：单用户身份、偏好、时区和推送设置。
-- `digests`：正文、触发来源、状态、推送状态、错误和 Agent 轨迹。
+- `settings`：默认档案（身份、偏好、时区和推送设置），每次生成时作为兜底。
+- `profiles`：按浏览器访客 id 存的个性化偏好，覆盖 `settings` 的默认值。
+- `digests`：正文、触发来源、状态、推送状态、错误和 Agent 轨迹；另有 `buyer_vid`（属于哪个访客）和 `quota_kind`（这条走免费额度还是扣次数）。
+- `orders`：支付宝订单（商户订单号、SKU、金额、条数、状态、支付宝交易号、原始异步通知）。
+- `credits`：次数流水，只追加不修改，余额 = 该访客所有流水的和。
 
-数据库首次启动自动初始化。默认运行文件是 `data/ai_news_agent.db`，已被 Git 忽略。
+数据库首次启动自动初始化，并对已有库做增量迁移（`digests` 的新列、索引）。默认运行文件是 `data/ai_news_agent.db`，已被 Git 忽略。
+
+## 收费与支付（支付宝 Vibe Pay · AI 网页应用收款）
+
+收费模型：**每天 3 条免费 + 次数包买断**，不做自动续费。
+
+| SKU | 价格 | 条数 |
+|---|---|---|
+| `pack_10` | ¥9.90 | 10 条 |
+| `pack_30` | ¥24.90 | 30 条 |
+
+流程：`/pricing` 选包 → `POST /pay/{sku_id}` 用 `alipay.trade.page.pay` 生成收银台表单 → 用户在支付宝完成付款 → 支付宝异步通知 `POST /pay/notify` 入账 → 回跳 `/pay/return` 只作为「支付结束」信号，真实状态以验签通知或 `alipay.trade.query` 查单为准。
+
+要真正收钱，在 `.env` 里补四项（缺任意一项，价格页会显示「支付未配置」并禁用购买按钮，其余功能不受影响）：
+
+```ini
+ALIPAY_APP_ID=2021...
+ALIPAY_APP_PRIVATE_KEY=应用私钥（粘贴密钥内容，或写成 @/绝对路径/私钥.txt）
+ALIPAY_PUBLIC_KEY=支付宝公钥（沙箱/生产各不相同）
+ALIPAY_SELLER_ID=2088...          # 可选，用于校验异步通知的收款方
+PUBLIC_BASE_URL=https://你的域名  # 生成 notify_url / return_url 用；不填则取请求的 Host
+```
+
+沙箱自测顺序：
+
+1. 在 <https://open.alipay.com/develop/sandbox/app> 拿沙箱 `APPID`、应用私钥、支付宝公钥，填进 `.env`，`ALIPAY_GATEWAY` 留空即默认沙箱网关。
+2. 起服务后打开 `/pricing`，确认购买按钮可用；点一个包应跳到沙箱收银台（用沙箱买家账号付款）。
+3. 付款后 `GET /api/orders/{out_trade_no}` 应变成 `paid`，`GET /api/balance` 的次数余额增加；重复通知不会重复加次数。
+4. 正式上线前把沙箱三件套换成生产密钥，并确认 `PUBLIC_BASE_URL` 是公网 HTTPS（异步通知必须能被支付宝访问到）。
+
+签名与安全：异步通知先验 RSA2 签名（剔除 `sign`/`sign_type` 与空值），再校验 `app_id`、商户订单号、金额、收款方；只有 `TRADE_SUCCESS`/`TRADE_FINISHED` 且不带退款字段才算付款成功；入账用「状态从非 paid 改成 paid」做幂等，重发通知不会重复加次数；失败回 `fail` 让支付宝重试。
 
 ## API
 
@@ -135,9 +168,16 @@ SQLite 建表脚本位于 [`schema.sql`](schema.sql)：
 | GET | `/` | Web 页面 |
 | GET | `/health` | 健康检查 |
 | GET/PUT | `/api/settings` | 读取或保存设置 |
-| POST | `/api/digests/generate` | 立即生成一次简报 |
+| POST | `/api/digests/generate` | 立即生成一次简报（免费额度用尽且无次数时返回 402） |
 | GET | `/api/digests` | 历史简报 |
 | GET | `/api/digests/{id}` | 简报详情和轨迹 |
+| GET | `/api/balance` | 今日免费额度与次数包余额 |
+| GET | `/pricing` | 价格页 |
+| POST | `/pay/{sku_id}` | 下单并直接返回支付宝收银台表单 |
+| GET | `/pay/return` | 支付回跳（只做查单兜底与提示） |
+| POST | `/pay/notify` | 支付宝异步通知，成功回纯文本 `success` |
+| GET | `/api/orders/{out_trade_no}` | 查询本地订单状态 |
+| GET/POST | `/restore` | 换浏览器后用订单号把次数找回来 |
 
 ## 测试
 
@@ -152,7 +192,9 @@ $env:PYTEST_DISABLE_PLUGIN_AUTOLOAD='1'
 ./.venv/Scripts/python.exe -m pytest -q
 ```
 
-测试覆盖数据库生命周期、六个工具、路径和命令安全、RSS 去重、动态 Agent Loop、最大轮数、重复调用、来源真实性、页面 API、失败历史、飞书和定时任务。
+测试覆盖数据库生命周期、六个工具、路径和命令安全、RSS 去重、动态 Agent Loop、最大轮数、重复调用、来源真实性、页面 API、失败历史、飞书和定时任务，以及支付侧：免费额度与次数扣减、失败退款、402、下单落库、通知验签与幂等、金额不符、查单兜底、换浏览器恢复次数、真实 RSA 往返验签、`/pay/notify` 不被 `/pay/{sku_id}` 抢路由。
+
+支付宝 SDK 依赖 `alipay-sdk-python`、`pycryptodome`、`rsa`、`pyasn1`；Web 表单解析依赖 `python-multipart`。缺 SDK 时应用照常启动，只是价格页提示「支付未配置」。
 
 ## 项目结构
 
@@ -160,12 +202,13 @@ $env:PYTEST_DISABLE_PLUGIN_AUTOLOAD='1'
 app/
 ├── agent/       # Function Calling 循环、提示词、工具注册
 ├── tools/       # 文件、搜索、命令和新闻工具
-├── services/    # 简报编排、飞书、定时任务
-├── templates/   # 单页前端
+├── services/    # 简报编排、飞书、定时任务、额度
+├── payments/    # 支付宝下单/验签/查单、SKU、订单与通知路由
+├── templates/   # 单页前端 + 价格页
 ├── static/      # 页面样式
 ├── config.py
 ├── database.py
-└── main.py
+├── main.py
 tests/           # 自动化测试
 docs/            # 架构与录屏脚本
 examples/        # 示例简报与调用轨迹
@@ -198,7 +241,8 @@ schema.sql       # 建表脚本
 
 ## 已知限制
 
-- MVP 只支持一个本地用户档案，不包含注册登录。
+- 访客身份用浏览器 cookie（`na_vid`）承载，没有账号密码体系；换浏览器要凭支付宝订单号在 `/restore` 找回次数。
 - 新闻正文来自 RSS 摘要，不额外抓取原网页全文。
-- 定时任务随 Web 进程运行，服务关闭时不会触发。
+- 定时任务随 Web 进程运行，服务关闭时不会触发；定时生成的简报不占访客的免费额度。
 - 当前只实现飞书推送；没有邮件、企业微信或推送重试队列。
+- 退款走人工：接口层已封装 `alipay.trade.refund`，但还没有退款入口页面。

@@ -36,3 +36,23 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #f8fafc; borde
 details { margin-top: 14px; }
 summary { cursor: pointer; color: var(--accent); }
 @media (max-width: 640px) { .row { grid-template-columns: 1fr; } .container { margin-top: 24px; } }
+
+/* ---- 额度 / 价格页 ---- */
+a { color: var(--accent); }
+.muted { color: var(--muted); }
+.quota-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.quota-bar p { margin: 6px 0 0; color: var(--muted); }
+.button-link { background: var(--accent); color: #fff; border-radius: 9px; padding: 10px 16px; text-decoration: none; font-weight: 750; }
+.sku-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; }
+.sku-card { display: flex; flex-direction: column; gap: 6px; }
+.sku-card h2 { margin: 4px 0; }
+.sku-card form { margin-top: auto; }
+.price { font-size: 30px; font-weight: 800; margin: 4px 0; }
+.price small { font-size: 14px; font-weight: 600; color: var(--muted); }
+.badge { display: inline-block; justify-self: start; }
+.notice { border-radius: 12px; padding: 12px 16px; border: 1px solid var(--line); background: #fff; }
+.notice.ok { background: #ecfdf5; border-color: #a7f3d0; }
+.notice.warn { background: #fffbeb; border-color: #fde68a; }
+.restore-form { grid-template-columns: 1fr auto; align-items: end; }
+@media (max-width: 640px) { .restore-form { grid-template-columns: 1fr; } }
+

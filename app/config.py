@@ -28,6 +28,14 @@ class AppConfig:
     workspace_root: Path
     app_timezone: str
     agent_max_steps: int = 10
+    # 支付宝 AI 网页应用收款
+    alipay_app_id: str = ""
+    alipay_app_private_key: str = ""
+    alipay_public_key: str = ""
+    alipay_gateway: str = "https://openapi-sandbox.dl.alipaydev.com/gateway.do"
+    alipay_seller_id: str = ""
+    # 公网地址，用来拼 notify_url / return_url；留空则回落到请求自身的 host
+    public_base_url: str = ""
 
     @classmethod
     def from_env(cls) -> "AppConfig":
@@ -41,4 +49,18 @@ class AppConfig:
             workspace_root=Path(os.getenv("WORKSPACE_ROOT", "data/workspace")),
             app_timezone=os.getenv("APP_TIMEZONE", "Asia/Shanghai"),
             agent_max_steps=_env_int("AGENT_MAX_STEPS", 10),
+            alipay_app_id=os.getenv("ALIPAY_APP_ID", "").strip(),
+            alipay_app_private_key=os.getenv("ALIPAY_APP_PRIVATE_KEY", "").strip(),
+            alipay_public_key=os.getenv("ALIPAY_PUBLIC_KEY", "").strip(),
+            alipay_gateway=os.getenv(
+                "ALIPAY_GATEWAY", "https://openapi-sandbox.dl.alipaydev.com/gateway.do"
+            ).strip(),
+            alipay_seller_id=os.getenv("ALIPAY_SELLER_ID", "").strip(),
+            public_base_url=os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/"),
         )
+
+    @property
+    def payments_enabled(self) -> bool:
+        """三个必填项齐了才认为支付可用，否则前端只展示价格、不展示付款按钮。"""
+        return bool(self.alipay_app_id and self.alipay_app_private_key and self.alipay_public_key)
+
