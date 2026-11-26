@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -8,7 +9,7 @@ from app.agent.loop import ModelResponse, ToolCall
 from app.config import AppConfig
 from app.database import Database
 from app.main import create_app
-from app.payments.alipay import AlipayGateway
+from app.payments.alipay import AlipayGateway, PaymentError
 from app.payments.service import PaymentService
 from app.services.digest import DigestService
 from app.services.quota import QuotaExceeded
@@ -368,3 +369,75 @@ def test_notify_route_is_not_swallowed_by_sku_route(tmp_path):
 
     assert response.status_code == 200
     assert response.text == "fail"
+
+
+class _StubSdkClient:
+    """假 SDK 客户端：真 SDK 的 execute() 返回响应节点的 JSON 字符串。"""
+
+    def __init__(self, payload: str) -> None:
+        self.payload = payload
+        self.calls = 0
+
+    def execute(self, request):
+        self.calls += 1
+        return self.payload
+
+
+class _StubGateway(AlipayGateway):
+    def __init__(self, payload: str) -> None:
+        super().__init__(
+            app_id="2021000000000000",
+            app_private_key="placeholder",
+            alipay_public_key="placeholder",
+            server_url="https://openapi-sandbox.example/gateway.do",
+        )
+        self.stub = _StubSdkClient(payload)
+
+    @property
+    def configured(self) -> bool:  # 跳过密钥校验，只测响应解析
+        return True
+
+    @property
+    def client(self):
+        return self.stub
+
+
+def test_query_trade_parses_sdk_json_string():
+    """真实 SDK 的 execute() 返回 JSON 字符串，必须解析成字段而不是当成对象。"""
+    payload = json.dumps(
+        {
+            "code": "10000",
+            "msg": "Success",
+            "trade_status": "TRADE_SUCCESS",
+            "total_amount": "0.01",
+            "trade_no": "2026112722001435150509239509",
+            "buyer_user_id": "2088722121535150",
+            "out_trade_no": "NA1",
+        }
+    )
+    gateway = _StubGateway(payload)
+
+    data = gateway.query_trade(out_trade_no="NA1")
+
+    assert data["trade_status"] == "TRADE_SUCCESS"
+    assert data["total_amount"] == "0.01"
+    assert data["trade_no"] == "2026112722001435150509239509"
+    assert gateway.stub.calls == 1
+
+
+def test_query_trade_maps_missing_trade_to_waiting():
+    gateway = _StubGateway(json.dumps({"code": "40004", "sub_code": "ACQ.TRADE_NOT_EXIST"}))
+
+    assert gateway.query_trade(out_trade_no="NA2")["trade_status"] == "WAIT_BUYER_PAY"
+
+
+def test_query_trade_raises_on_business_error():
+    gateway = _StubGateway(
+        json.dumps({"code": "40004", "sub_code": "ACQ.SYSTEM_ERROR", "sub_msg": "系统错误"})
+    )
+
+    with pytest.raises(PaymentError) as error:
+        gateway.query_trade(out_trade_no="NA3")
+
+    assert "系统错误" in str(error.value)
+

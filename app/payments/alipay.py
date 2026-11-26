@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -103,6 +104,40 @@ def is_paid_notification(params: Mapping[str, str]) -> bool:
     if str(params.get("trade_status", "")) not in PAID_STATUSES:
         return False
     return not any(params.get(marker) for marker in NON_PAYMENT_MARKERS)
+
+
+_RESPONSE_FIELDS = (
+    "code",
+    "msg",
+    "sub_code",
+    "sub_msg",
+    "trade_status",
+    "total_amount",
+    "trade_no",
+    "buyer_user_id",
+    "out_trade_no",
+    "fund_change",
+)
+
+
+def _response_fields(response: Any) -> dict[str, str]:
+    """把 SDK 的返回值统一成字段字典。
+
+    `alipay-sdk-python` 的 `execute()` 验签通过后返回的是**响应节点的 JSON 字符串**，
+    而不是响应对象；只有少数版本才会给对象。两种都要吃得下。
+    """
+    if isinstance(response, str):
+        try:
+            payload = json.loads(response)
+        except ValueError as exc:
+            raise PaymentError(f"支付宝返回无法解析：{response[:120]}") from exc
+        if not isinstance(payload, dict):
+            raise PaymentError(f"支付宝返回格式异常：{response[:120]}")
+        return {str(key): "" if value is None else str(value) for key, value in payload.items()}
+    if isinstance(response, dict):
+        return {str(key): "" if value is None else str(value) for key, value in response.items()}
+    return {name: str(getattr(response, name, "") or "") for name in _RESPONSE_FIELDS}
+
 
 
 class AlipayGateway:
@@ -236,21 +271,21 @@ class AlipayGateway:
         except Exception as exc:  # pragma: no cover - 网络异常
             raise PaymentError(f"查询订单失败：{exc}") from exc
 
-        code = str(getattr(response, "code", "") or "")
+        fields = _response_fields(response)
+        code = fields.get("code", "")
         if code != "10000":
-            sub_code = str(getattr(response, "sub_code", "") or "")
-            sub_msg = str(getattr(response, "sub_msg", "") or "")
-            msg = str(getattr(response, "msg", "") or "")
+            sub_code = fields.get("sub_code", "")
             # ACQ.TRADE_NOT_EXIST 表示用户还没付过，属于正常状态
             if sub_code == "ACQ.TRADE_NOT_EXIST":
                 return {"trade_status": "WAIT_BUYER_PAY", "raw_code": sub_code}
-            raise PaymentError(f"查询订单失败：{sub_code or code} {sub_msg or msg}".strip())
+            detail = f"{sub_code or code} {fields.get('sub_msg') or fields.get('msg')}".strip()
+            raise PaymentError(f"查询订单失败：{detail}")
         return {
-            "trade_status": str(getattr(response, "trade_status", "") or ""),
-            "total_amount": str(getattr(response, "total_amount", "") or ""),
-            "trade_no": str(getattr(response, "trade_no", "") or ""),
-            "buyer_id": str(getattr(response, "buyer_user_id", "") or ""),
-            "out_trade_no": str(getattr(response, "out_trade_no", "") or out_trade_no),
+            "trade_status": fields.get("trade_status", ""),
+            "total_amount": fields.get("total_amount", ""),
+            "trade_no": fields.get("trade_no", ""),
+            "buyer_id": fields.get("buyer_user_id", ""),
+            "out_trade_no": fields.get("out_trade_no", "") or out_trade_no,
         }
 
     # ---- 关单 / 退款 --------------------------------------------------
@@ -289,10 +324,11 @@ class AlipayGateway:
             raise
         except Exception as exc:  # pragma: no cover
             raise PaymentError(f"退款失败：{exc}") from exc
-        code = str(getattr(response, "code", "") or "")
+        fields = _response_fields(response)
+        code = fields.get("code", "")
         if code != "10000":
-            raise PaymentError(f"退款失败：{getattr(response, 'sub_msg', '') or code}")
-        return {"fund_change": str(getattr(response, "fund_change", "") or "")}
+            raise PaymentError(f"退款失败：{fields.get('sub_msg') or code}")
+        return {"fund_change": fields.get("fund_change", "")}
 
     # ---- 异步通知验签 -------------------------------------------------
 
