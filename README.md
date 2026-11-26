@@ -13,7 +13,7 @@
 
 - 原生 Function Calling 循环，不是硬编码的“搜索→总结→推送”流水线。
 - 题目要求的 `list_dir`、`read_file`、`search_content`、`write_file`、`bash` 五个工具全部实现。
-- 额外提供 `search_news`，从 Google News RSS 获取实时新闻。
+- 额外提供 `search_news`，从量子位、IT之家、InfoQ、钛媒体 4 个国内 RSS 源抓取实时新闻（合并去重 + 关键词过滤，Google News 作兜底）。
 - 单页设置身份、话题、关键词、时区和每日推送时间。
 - SQLite 保存设置、成功/失败简报和完整工具调用轨迹。
 - APScheduler 每日触发；飞书 Webhook 负责推送。
@@ -124,7 +124,7 @@ LLM（tools + tool_choice=auto）
 | `search_content(keyword, dir)` | 递归搜索内容 | 最多返回 100 条 |
 | `write_file(path, content)` | 写入文件 | 禁止越界路径 |
 | `bash(command)` | 执行安全命令 | 仅 `pwd/ls/echo/date/git status` |
-| `search_news(query, limit)` | 搜索 AI 新闻 | Google News RSS，最多 20 条 |
+| `search_news(query, limit)` | 搜索 AI 新闻 | 4 个国内 RSS 源（量子位 / IT之家 / InfoQ / 钛媒体）合并去重 + 关键词过滤，Google News 仅作兜底，最多 20 条 |
 
 ## 数据库
 

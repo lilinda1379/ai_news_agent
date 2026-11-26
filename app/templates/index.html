@@ -1,119 +1,191 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>每日 AI 新闻助手</title>
-  <link rel="stylesheet" href="{{ url_for('static', path='/style.css') }}">
+  <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <main class="container">
-    <header>
-      <p class="eyebrow">FUNCTION CALLING AGENT</p>
+<main class="container">
+  <header class="hero">
+    <div class="hero-text">
+      <p class="eyebrow">Function Calling Agent</p>
       <h1>每日 AI 新闻助手</h1>
-      <p>按身份与订阅偏好自主检索新闻，生成带来源的每日简报。</p>
-    </header>
-
-    <section class="panel quota-bar">
-      <div>
-        <strong>今日额度</strong>
-        <p>免费剩余 <b id="free-left">{{ balance.free_left }}</b> / {{ balance.free_limit }} 条 ・ 次数包余额 <b id="credits">{{ balance.credits }}</b> 次</p>
+      <p class="lede">填清身份与关注点，Agent 自主决定搜索词、工具顺序与停止时机，产出带真实来源链接的每日简报，并按时推送飞书。</p>
+    </div>
+    <div class="hero-side">
+      <div class="pill">
+        今日额度 · 免费剩余 <b id="free-left">{{ balance.free_left }}</b>/{{ balance.free_limit }} 条
+        · 次数包 <b id="credits">{{ balance.credits }}</b> 次
       </div>
       <a class="button-link" href="/pricing">购买次数包</a>
-    </section>
+    </div>
+  </header>
 
-    {% if paid_notice %}<p class="notice ok">支付已返回，稍等几秒刷新即可看到次数。</p>{% endif %}
+  {% if paid_notice %}
+  <p class="notice ok">{{ paid_notice }}</p>
+  {% endif %}
 
-    <section class="panel">
+  <div class="layout">
+    <aside class="card stack">
       <h2>订阅设置</h2>
       <form id="settings-form">
-        <label>身份描述<input name="identity" value="{{ settings.identity }}" required></label>
-        <label>关注话题<input name="topics" value="{{ settings.topics | join(', ') }}" required></label>
-        <label>关键词<input name="keywords" value="{{ settings.keywords | join(', ') }}"></label>
+        <label>
+          身份描述
+          <input name="identity" value="{{ settings.identity }}" maxlength="100" required>
+        </label>
+        <label>
+          关注话题（逗号分隔）
+          <input name="topics" value="{{ settings.topics | join('，') }}" required>
+        </label>
+        <label>
+          关键词（逗号分隔，可空）
+          <input name="keywords" value="{{ settings.keywords | join('，') }}">
+        </label>
         <div class="row">
-          <label>时区<input name="timezone" value="{{ settings.timezone }}" required></label>
-          <label>推送时间<input name="push_time" type="time" value="{{ settings.push_time }}" required></label>
+          <label>
+            时区
+            <input name="timezone" value="{{ settings.timezone }}" required>
+          </label>
+          <label>
+            推送时间
+            <input name="push_time" type="time" value="{{ settings.push_time }}" required>
+          </label>
         </div>
-        <label class="checkbox"><input name="push_enabled" type="checkbox" {% if settings.push_enabled %}checked{% endif %}>启用飞书推送</label>
-        <button type="submit">保存设置</button>
+        <label class="checkbox">
+          <input name="push_enabled" type="checkbox" {% if settings.push_enabled %}checked{% endif %}>
+          启用飞书推送
+        </label>
+        <button type="submit" class="primary">保存设置</button>
         <span id="save-status" class="status"></span>
       </form>
-    </section>
+    </aside>
 
-    <section class="panel action-panel">
-      <div>
-        <h2>立即运行 Agent</h2>
-        <p>模型会自主决定搜索词、工具顺序和停止时机。</p>
-      </div>
-      <button id="generate-button" class="primary">生成今日简报</button>
-      <span id="generate-status" class="status"></span>
-    </section>
-
-    <section>
-      <h2>历史简报</h2>
-      {% if not digests %}<p class="empty">还没有运行记录。</p>{% endif %}
-      {% for digest in digests %}
-      <article class="digest panel">
-        <div class="digest-meta">
-          <strong>{{ digest.local_date }}</strong>
-          <span class="badge {{ digest.status }}">{{ digest.status }}</span>
-          <span>触发：{{ digest.trigger_type }}</span>
-          <span>推送：{{ digest.push_status }}</span>
+    <section class="stack">
+      <div class="card action">
+        <div>
+          <h2>立即运行 Agent</h2>
+          <p class="muted">模型会自主决定搜索词、工具顺序和停止时机，一次约需 1–2 分钟。</p>
         </div>
-        {% if digest.content_md %}<pre>{{ digest.content_md }}</pre>{% endif %}
-        {% if digest.error_message %}<p class="error">{{ digest.error_message }}</p>{% endif %}
-        <details>
-          <summary>查看 Agent 调用轨迹</summary>
-          <pre>{{ digest.trace_json }}</pre>
-        </details>
-      </article>
-      {% endfor %}
+        <button id="generate-button" class="primary">生成今日简报</button>
+        <span id="generate-status" class="status"></span>
+      </div>
+
+      <section class="stack">
+        <h2 class="section-title">历史简报</h2>
+
+        {% if not digests %}
+        <div class="empty-card">还没有运行记录。填好设置后点「生成今日简报」，第一条简报会出现在这里。</div>
+        {% endif %}
+
+        {% for digest in digests %}
+        <article class="card digest">
+          <div class="digest-meta">
+            <strong>{{ digest.local_date }}</strong>
+            <span class="badge {{ digest.status }}">{{ digest.status }}</span>
+            <span>{{ digest.trigger_type }}</span>
+            <span>推送：{{ digest.push_status }}</span>
+          </div>
+
+          {% if digest.error_message %}
+          <p class="error">{{ digest.error_message }}</p>
+          {% endif %}
+
+          {% if digest.content_md %}
+          <pre>{{ digest.content_md }}</pre>
+          {% endif %}
+
+          {% if digest.trace %}
+          <details>
+            <summary>查看 Agent 轨迹</summary>
+            <pre>{{ digest.trace | tojson(indent=2) }}</pre>
+          </details>
+          {% endif %}
+        </article>
+        {% endfor %}
+      </section>
     </section>
-  </main>
-  <script>
-    const splitTerms = (value) => value.split(',').map((item) => item.trim()).filter(Boolean);
+  </div>
+</main>
 
-    document.querySelector('#settings-form').addEventListener('submit', async (event) => {
-      event.preventDefault();
-      const form = new FormData(event.target);
-      const payload = {
-        identity: form.get('identity'),
-        topics: splitTerms(form.get('topics')),
-        keywords: splitTerms(form.get('keywords')),
-        timezone: form.get('timezone'),
-        push_time: form.get('push_time'),
-        push_enabled: form.get('push_enabled') === 'on'
-      };
-      const status = document.querySelector('#save-status');
-      status.textContent = '保存中…';
-      const response = await fetch('/api/settings', {
-        method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)
+<script>
+  function splitList(value) {
+    return value
+      .split(/[,，\n]/)
+      .map((item) => item.trim())
+      .filter((item) => item.length > 0);
+  }
+
+  const settingsForm = document.getElementById("settings-form");
+  const saveStatus = document.getElementById("save-status");
+
+  settingsForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    saveStatus.textContent = "保存中…";
+    const payload = {
+      identity: settingsForm.identity.value.trim(),
+      topics: splitList(settingsForm.topics.value),
+      keywords: splitList(settingsForm.keywords.value),
+      timezone: settingsForm.timezone.value.trim(),
+      push_time: settingsForm.push_time.value.trim(),
+      push_enabled: settingsForm.push_enabled.checked
+    };
+    try {
+      const response = await fetch("/api/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
       });
-      status.textContent = response.ok ? '已保存' : '保存失败';
-    });
-
-    document.querySelector('#generate-button').addEventListener('click', async (event) => {
-      const button = event.currentTarget;
-      const status = document.querySelector('#generate-status');
-      button.disabled = true;
-      status.textContent = 'Agent 正在运行，请稍候…';
-      const response = await fetch('/api/digests/generate', {method: 'POST'});
-      if (response.ok) {
-        location.reload();
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        saveStatus.textContent = "保存失败：" + (data.detail || response.status);
         return;
       }
-      const body = await response.json().catch(() => ({}));
-      const detail = body.detail || '未知错误';
-      status.textContent = response.status === 402 ? `${detail} ` : `生成失败：${detail}`;
+      saveStatus.textContent = "已保存";
+      setTimeout(() => { saveStatus.textContent = ""; }, 2400);
+    } catch (error) {
+      saveStatus.textContent = "保存失败：" + error;
+    }
+  });
+
+  const generateButton = document.getElementById("generate-button");
+  const generateStatus = document.getElementById("generate-status");
+
+  function showUpgrade(message) {
+    generateStatus.textContent = message + " ";
+    const link = document.createElement("a");
+    link.href = "/pricing";
+    link.textContent = "去购买次数包 →";
+    generateStatus.appendChild(link);
+  }
+
+  generateButton.addEventListener("click", async () => {
+    generateButton.disabled = true;
+    const original = generateButton.textContent;
+    generateButton.textContent = "运行中…";
+    generateStatus.textContent = "正在检索新闻并撰写简报，约需 1–2 分钟，请勿关闭页面。";
+    try {
+      const response = await fetch("/api/digests/generate", { method: "POST" });
       if (response.status === 402) {
-        const link = document.createElement('a');
-        link.href = '/pricing';
-        link.textContent = '去买次数包 →';
-        status.append(link);
+        const data = await response.json().catch(() => ({}));
+        showUpgrade(data.detail || "今天的免费额度已用完。");
+        return;
       }
-      button.disabled = false;
-    });
-  </script>
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        generateStatus.textContent = "生成失败：" + (data.detail || response.status);
+        return;
+      }
+      generateStatus.textContent = "生成完成，正在刷新…";
+      location.reload();
+    } catch (error) {
+      generateStatus.textContent = "生成失败：" + error;
+    } finally {
+      generateButton.disabled = false;
+      generateButton.textContent = original;
+    }
+  });
+</script>
 </body>
 </html>
-

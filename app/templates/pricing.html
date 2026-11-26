@@ -1,75 +1,88 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>购买次数包 · 每日 AI 新闻助手</title>
-  <link rel="stylesheet" href="{{ url_for('static', path='/style.css') }}">
+  <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <main class="container">
-    <header>
-      <p class="eyebrow">VIBE PAY · AI 网页应用收款</p>
-      <h1>购买简报次数</h1>
-      <p>免费额度每天 {{ balance.free_limit }} 条，用完可以用次数包继续生成。次数永久有效，不自动续费。</p>
-      <p><a href="/">← 回到首页</a></p>
-    </header>
-
-    {% if restored %}
-    <p class="notice ok">已恢复 {{ restored }} 次到当前浏览器。</p>
-    {% endif %}
-    {% if restore_error %}
-    <p class="notice warn">{{ restore_error }}</p>
-    {% endif %}
-    {% if paid %}
-    <p class="notice ok">支付流程已返回。如果次数还没到账，页面刷新一次即可（系统会自动查单补记）。</p>
-    {% endif %}
-
-    <section class="panel quota-bar">
-      <div>
-        <strong>当前额度</strong>
-        <p>今日免费剩余 <b>{{ balance.free_left }}</b> / {{ balance.free_limit }} 条 ・ 次数包余额 <b>{{ balance.credits }}</b> 次</p>
+<main class="container">
+  <header class="hero">
+    <div class="hero-text">
+      <p class="eyebrow">Vibe Pay · 按次付费</p>
+      <h1>购买次数包</h1>
+      <p class="lede">每天 3 条简报免费。用完后买一个次数包即可继续生成，次数不会过期，生成失败会自动退回。</p>
+    </div>
+    <div class="hero-side">
+      <div class="pill">
+        今日额度 · 免费剩余 <b>{{ balance.free_left }}</b>/{{ balance.free_limit }} 条
+        · 次数包 <b>{{ balance.credits }}</b> 次
       </div>
-      <a class="button-link" href="/">去生成</a>
-    </section>
+      <a class="button-link ghost" href="/">← 回到首页</a>
+    </div>
+  </header>
 
-    <section class="sku-grid">
-      {% for sku in skus %}
-      <article class="panel sku-card">
-        <p class="badge">{{ sku.badge }}</p>
-        <h2>{{ sku.name }}</h2>
-        <p class="price">¥{{ sku.amount_yuan }}<small> ・ 约 ¥{{ sku.unit_price_yuan }}/条</small></p>
-        <p class="muted">{{ sku.description }}</p>
-        {% if payments_enabled %}
-        <form method="post" action="/pay/{{ sku.sku_id }}">
-          <button class="primary" type="submit">用支付宝支付</button>
-        </form>
-        {% else %}
-        <button class="primary" type="button" disabled>支付未配置</button>
-        <p class="muted">收款账户还没接好：{{ gateway_status }}</p>
-        {% endif %}
-      </article>
-      {% endfor %}
-    </section>
+  {% if paid %}
+  <p class="notice ok">已收到支付回跳（订单 {{ paid }}）。额度以支付宝异步通知或查单结果为准，通常几秒内到账。</p>
+  {% endif %}
 
-    <section class="panel">
-      <h2>换浏览器后找回次数</h2>
-      <p class="muted">次数是记在当前浏览器上的。清缓存或换设备后，输入当初的支付宝订单号（形如 NA2026…）就能把次数挂回来。</p>
-      <form method="post" action="/restore" class="restore-form">
-        <label>支付宝订单号<input name="out_trade_no" placeholder="NA20261126…" required></label>
-        <button type="submit">恢复次数</button>
+  {% if restored %}
+  <p class="notice ok">已恢复 {{ restored }} 次额度到当前浏览器。</p>
+  {% endif %}
+
+  {% if restore_error %}
+  <p class="notice warn">{{ restore_error }}</p>
+  {% endif %}
+
+  {% if not payments_enabled %}
+  <p class="notice warn">
+    支付尚未配置完成：{{ gateway_status }}。配置 <code>ALIPAY_APP_ID</code>、
+    <code>ALIPAY_APP_PRIVATE_KEY</code>、<code>ALIPAY_PUBLIC_KEY</code> 后按钮会自动启用。
+  </p>
+  {% endif %}
+
+  <section class="sku-grid">
+    {% for sku in skus %}
+    <article class="card sku-card">
+      {% if sku.badge %}<span class="badge">{{ sku.badge }}</span>{% endif %}
+      <h2>{{ sku.name }}</h2>
+      <p class="price">¥{{ sku.amount_yuan }}<small> / {{ sku.credits }} 次</small></p>
+      <p class="muted">{{ sku.description }}</p>
+      <p class="muted">折合 ¥{{ sku.unit_price_yuan }} / 次</p>
+      <form method="post" action="/pay/{{ sku.sku_id }}">
+        <button type="submit" class="primary" {% if not payments_enabled %}disabled{% endif %}>
+          用支付宝购买
+        </button>
+      </form>
+    </article>
+    {% endfor %}
+  </section>
+
+  <div class="layout">
+    <section class="card stack">
+      <h2>换了浏览器？恢复次数</h2>
+      <p class="muted">额度跟着浏览器里的匿名标识走。换设备时用支付宝订单号把已购买的次数找回来（同一订单只能恢复一次）。</p>
+      <form class="restore-form" method="post" action="/restore">
+        <label>
+          支付宝订单号（商户订单号）
+          <input name="out_trade_no" placeholder="例如 NA20261127..." required>
+        </label>
+        <button type="submit" class="ghost">恢复</button>
       </form>
     </section>
 
-    <section class="panel muted">
-      <h2>怎么收费</h2>
-      <ul>
-        <li>每天 {{ balance.free_limit }} 条免费，按北京时间自然日重置，不攒不清。</li>
-        <li>次数包一次性买断，不订阅、不自动扣费，买完一直有效。</li>
-        <li>支付走支付宝「AI 网页应用收款」，付款成功由支付宝异步通知入账，没收到通知会自动查单兜底。</li>
-        <li>生成失败（比如搜索接口挂了）不会扣次数，系统会自动退回。</li>
+    <section class="card stack">
+      <h2>收费说明</h2>
+      <ul class="muted">
+        <li>免费额度：每个浏览器每天 3 条，按北京时间的自然日重置。</li>
+        <li>次数包：买断式，一次到账，不自动续费，不设有效期。</li>
+        <li>生成失败（例如新闻源全部不可用）会自动退回本次消耗的次数。</li>
+        <li>支付由支付宝「AI 网页应用收款」完成，本页面不接触你的支付凭证。</li>
+        <li>尚未接入登录体系：身份是本浏览器的匿名标识（HttpOnly Cookie，180 天）。</li>
       </ul>
     </section>
-  </main>
+  </div>
+</main>
 </body>
 </html>
