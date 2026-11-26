@@ -30,6 +30,14 @@ class Sku:
 
 
 SKUS: dict[str, Sku] = {
+    "pack_trial": Sku(
+        sku_id="pack_trial",
+        name="1 次体验包",
+        credits=1,
+        amount_cents=1,
+        badge="体验价",
+        description="0.01 元试一条，走完整条「生成 → 来源校验 → 推送」链路。",
+    ),
     "pack_10": Sku(
         sku_id="pack_10",
         name="10 次简报包",

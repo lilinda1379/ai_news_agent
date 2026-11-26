@@ -322,6 +322,20 @@ def test_pricing_page_lists_packs(tmp_path):
     assert "10 次简报包" in page.text
     assert "30 次简报包" in page.text
     assert "/pay/pack_10" in page.text
+    assert "1 次体验包" in page.text
+    assert "/pay/pack_trial" in page.text
+
+
+def test_trial_pack_costs_one_cent():
+    """体验价档位必须落成 0.01 元；支付宝 total_amount 只认「元 + 两位小数」。"""
+    from app.payments.skus import SKUS, get_sku
+
+    trial = get_sku("pack_trial")
+    assert trial is not None
+    assert trial.credits == 1
+    assert trial.amount_yuan == "0.01"
+    assert trial.subject == "每日AI新闻助手 1次简报包"
+    assert all(sku.amount_cents >= 1 for sku in SKUS.values())
 
 
 def test_notify_route_is_not_swallowed_by_sku_route(tmp_path):
