@@ -2,6 +2,13 @@
 
 一个可运行的 Function Calling Agent：用户填写身份和订阅偏好后，LLM 自主决定搜索词、工具调用顺序、调用次数和停止时机，生成带真实来源链接的 AI 新闻简报，并按设定时间保存和推送到飞书。
 
+## 在线体验
+
+- 应用地址：<https://iloveqwen-ai-news-agent.ms.show>
+- 创空间主页：<https://www.modelscope.cn/studios/iloveqwen/ai-news-agent>
+- 免费额度：每个浏览器每天 3 条简报；超出后可买次数包（¥9.90 / 10 次、¥24.90 / 30 次），走支付宝 AI 网页应用收款。
+- 部署形态：魔搭创空间 Docker 类型，应用端口 7860；数据库与工作区落在持久化目录 `/mnt/workspace`，密钥通过创空间 secrets 注入，不写进仓库。
+
 ## 核心能力
 
 - 原生 Function Calling 循环，不是硬编码的“搜索→总结→推送”流水线。
